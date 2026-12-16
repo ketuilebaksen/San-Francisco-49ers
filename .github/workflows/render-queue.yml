@@ -103,12 +103,37 @@ jobs:
           # (assemble.py work/broll'u alt klasorleriyle birlikte tarar).
           all_tags=$(gh release list -R "$MEDIA_REPO" --limit 1000 --json tagName -q '.[].tagName' || true)
 
+          # ---- GECICI: SADECE broll5 (16-22 Aralik 2026) -----------------------
+          # Bu hafta stok videolar yalnizca broll5'teki guncel kliplerden gelir;
+          # diger broll release'leri ve oyuncu havuzlari kullanilmaz. 23 Aralik
+          # 00:00 (Turkiye) itibariyle kendiliginden eski duzene doner.
+          # broll5'te henuz 20'den az video varsa (yukleme surerken) video
+          # yarim kalmasin diye bu seferlik normal havuz kullanilir.
+          ONLY_TAG="broll5"; ONLY_UNTIL="2026-12-22T21:00:00Z"; ONLY_MIN=20
+          all_broll_tags=$(printf '%s\n' "$all_tags" | grep -E '^broll[0-9]*$' || true)
+          only_on=0
+          if [[ "$(date -u +%Y-%m-%dT%H:%M:%SZ)" < "$ONLY_UNTIL" ]]; then
+            n_only=$(gh release view "$ONLY_TAG" -R "$MEDIA_REPO" --json assets \
+              -q '[.assets[].name | select(test("\\.(mp4|mov|mkv|webm|m4v)$"; "i"))] | length' 2>/dev/null || echo 0)
+            n_only=${n_only:-0}
+            if [ "$n_only" -ge "$ONLY_MIN" ]; then
+              only_on=1
+              echo "SADECE $ONLY_TAG: $n_only klip (gecerli: $ONLY_UNTIL'e kadar)"
+            else
+              echo "UYARI: $ONLY_TAG'de $n_only video var (en az $ONLY_MIN gerekli) — bu video normal havuzla kuruluyor"
+            fi
+          fi
+          # ---- GECICI BLOK SONU ----------------------------------------------
+
           # OYUNCUYA OZEL HAVUZ. Her video tek bir oyuncuyu anlatiyor; o oyuncu
           # icin "oyuncu-<isim>" etiketli bir release varsa (oyuncu-patrick-mahomes)
           # ve metin o oyuncudan bahsediyorsa video o havuzdan kurulur. Hangi
           # oyuncu oldugunu metin ve basliktan pick_player_pool.py cikariyor.
           use_general=1
-          player_tag=$(printf '%s\n' "$all_tags" | python3 scripts/pick_player_pool.py content/current/script.json "$VIDEO_TITLE" || true)
+          player_tag=""
+          if [ "$only_on" = 0 ]; then
+            player_tag=$(printf '%s\n' "$all_tags" | python3 scripts/pick_player_pool.py content/current/script.json "$VIDEO_TITLE" || true)
+          fi
           if [ -n "$player_tag" ]; then
             mkdir -p work/broll/oyuncu
             gh release download "$player_tag" -R "$MEDIA_REPO" -D work/broll/oyuncu || echo "$player_tag indirilemedi"
@@ -120,12 +145,15 @@ jobs:
               echo "oyuncu havuzu $PLAYER_POOL_MIN klipten az — genel broll ile tamamlaniyor"
             fi
           else
-            echo "bu metne uyan oyuncu havuzu yok — genel broll kullaniliyor"
+            if [ "$only_on" = 1 ]; then echo "oyuncu havuzlari bu hafta kapali (sadece $ONLY_TAG)"; else
+              echo "bu metne uyan oyuncu havuzu yok — genel broll kullaniliyor"
+            fi
           fi
 
           if [ "$use_general" = 1 ]; then
             broll_tags=$(printf '%s\n' "$all_tags" | grep -E '^broll[0-9]*$' || true)
             [ -n "$broll_tags" ] || broll_tags="broll"
+            [ "$only_on" = 1 ] && broll_tags="$ONLY_TAG"
             # ---- YENI / ESKI STOK KARISIMI -------------------------------------
             # Yeni klipler bazen broll'e, bazen broll2'ye, bazen broll3'e yuklendi.
             # Yani etiket adina bakarak "yeni" olani bulamayiz. Bunun yerine her
@@ -216,7 +244,7 @@ jobs:
           # bulunanlar work/photos altina iniyor.
           mkdir -p work/photos
           : > work/photo_list.txt
-          pb_tags="$broll_tags"
+          pb_tags="${all_broll_tags:-$broll_tags}"
           for tag in $pb_tags; do
             gh release view "$tag" -R "$MEDIA_REPO" --json assets \
                -q '.assets[].name' 2>/dev/null \
