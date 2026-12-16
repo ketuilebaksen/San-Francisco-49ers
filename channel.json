@@ -78,5 +78,24 @@
   "intro": false,
   "outro": false,
   "kenburns": true,
-  "music_trim_db": -4
+  "music_trim_db": -4,
+  "gfx": {
+    "on": false,
+    "family": "paper",
+    "font": "anton",
+    "side": "right",
+    "motion": "wipe",
+    "skew": 0,
+    "radius": 10,
+    "margin": 90,
+    "lift": 76,
+    "stat_flip": false,
+    "every": 24,
+    "kinds": [
+      "title",
+      "player",
+      "stat",
+      "punch"
+    ]
+  }
 }
